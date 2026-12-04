@@ -2502,7 +2502,7 @@ function studioWorkspace() {
   const accordion = (label, ...nodes) => { const d = document.createElement('details'); d.className = 'tool-menu'; const s = document.createElement('summary'); s.textContent = label; d.append(s, ...nodes); return d; };
   const menuNamed = label => [...inspector.querySelectorAll(':scope > details.tool-menu')].find(d => d.querySelector('summary').textContent === label);
   const pos = document.createElement('section');
-  pos.innerHTML = '<div class="row"><label>Move all X / Y</label><input type="number" id="offX" step="any" aria-label="Move all logos horizontally"><input type="number" id="offY" step="any" aria-label="Move all logos vertically"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag.</div>';
+  pos.innerHTML = '<div class="row"><label>Move all X / Y</label><input type="number" id="offX" step="any" aria-label="Move all logos horizontally"><input type="number" id="offY" step="any" aria-label="Move all logos vertically"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag. Hold Shift to keep it straight.</div>';
   menuNamed('Page setup').after(accordion('Position', pos));
   const refSection = $('#refLoad').closest('section'); refSection.querySelector('h2')?.remove();
   menuNamed('Headings').after(accordion('Reference image', refSection));
@@ -2528,6 +2528,7 @@ function studioWorkspace() {
   pageEl.addEventListener('pointermove', e => {
     if (!shift) return; e.stopImmediatePropagation();
     shift.dx = (e.clientX - shift.x0) * shift.ptPerPx; shift.dy = (e.clientY - shift.y0) * shift.ptPerPx;
+    if (e.shiftKey) { if (Math.abs(shift.dx) >= Math.abs(shift.dy)) shift.dy = 0; else shift.dx = 0; }   // Shift: straight horizontal or vertical
     movable().forEach(el => el.setAttribute('transform', `translate(${shift.dx} ${shift.dy})`));
   }, true);
   const endShift = e => {
@@ -2560,7 +2561,7 @@ function studioWorkspace() {
 <li><b>Logos per row:</b> type a number in <b>Per row</b>, or a pattern such as <b>3,3,1</b>.</li>
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
-<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag, or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
+<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
 <li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> and <b>Move X / Y</b>, or click <b>Page = image size</b> to make the page match the image. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
@@ -2577,6 +2578,7 @@ function studioWorkspace() {
 <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd>
 <dt><kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Redo (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>)</dd>
 <dt><kbd>Ctrl</kbd> + drag</dt><dd>Copy a category</dd>
+<dt><kbd>Shift</kbd> + drag</dt><dd>With <b>Move all</b> on: move straight horizontally or vertically</dd>
 <dt>Wheel on a logo</dt><dd>Resize the clicked logo</dd>
 <dt><kbd>Esc</kbd></dt><dd>Close this guide</dd>
 </dl></section>
