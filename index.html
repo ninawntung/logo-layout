@@ -2344,6 +2344,7 @@ $("#refFile").onchange = e => {
   if (!f) return;
   refSetFile(f, f.name);
   idbSet("refImg", f).catch(() => {});   // remembered for next time
+  pageFromImage();   // a newly loaded image sets the page to its pixel size (not when a remembered image is restored)
 };
 $("#refRemove").onclick = () => { refSetFile(null); idbSet("refImg", null).catch(() => {}); };
 $("#refOpacity").oninput = e => {   // live, without rebuilding the page
@@ -2570,7 +2571,7 @@ function studioWorkspace() {
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
 <li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag up or down (a dashed line marks the page centre; logos stay centred left to right), or type an exact value in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
-<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. It fills the page; use <b>Fit</b> to choose how. To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
+<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. The page changes to the image's exact size, and the image fills it (use <b>Fit</b> to choose how). To use another page size, pick it in Page setup &rarr; Size; <b>Reference image size</b> there switches back. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
 <li><b>Remove from the layout:</b> tick categories or groups and click <b>Delete</b>. Your logo files are never deleted; bring a category back with <b>Add</b>.</li>
