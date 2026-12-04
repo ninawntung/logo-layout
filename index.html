@@ -166,7 +166,7 @@ aside>section,aside>.tool-menu{padding:14px 16px;border-bottom:1px solid var(--l
 .inspector{width:316px;flex:none;overflow:auto;background:var(--panel);border-left:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#d3d7de transparent}
 .inspector input[type=number]{width:58px}.inspector .row{gap:6px}
 .inspector input[type=range]{flex:1 1 60px;width:60px;min-width:0}
-.inspector #offX,.inspector #offY{width:72px}.inspector #pageW,.inspector #pageH{width:68px}
+.inspector #offY{width:72px}.inspector #pageW,.inspector #pageH{width:68px}
 .panel-title{padding:16px 16px 10px;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 section h2{margin:0 0 10px;font-size:10.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
@@ -1262,7 +1262,7 @@ function computeLayout() {
     y = top + line[0].lineBody;
   });
   // Move the whole layout as one block (sizes unchanged), e.g. to sit in an empty area of the reference image.
-  const ox = toPt(+st.offset?.x || 0), oy = toPt(+st.offset?.y || 0);
+  const ox = 0, oy = toPt(+st.offset?.y || 0);   // Move all is up/down only; logos stay horizontally centred
   if (ox || oy) res.blocks.forEach(b => {
     b.colX += ox; if (b.headTop != null) { b.headTop += oy; b.headBase += oy; }
     b.rowYs = (b.rowYs || []).map(v => v + oy); b.rows.flat().forEach(it => { it.x += ox; it.y += oy; });
@@ -2503,59 +2503,46 @@ function studioWorkspace() {
   const accordion = (label, ...nodes) => { const d = document.createElement('details'); d.className = 'tool-menu'; const s = document.createElement('summary'); s.textContent = label; d.append(s, ...nodes); return d; };
   const menuNamed = label => [...inspector.querySelectorAll(':scope > details.tool-menu')].find(d => d.querySelector('summary').textContent === label);
   const pos = document.createElement('section');
-  pos.innerHTML = '<div class="row"><label>Move all X / Y</label><input type="number" id="offX" step="any" aria-label="Move all logos horizontally"><input type="number" id="offY" step="any" aria-label="Move all logos vertically"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag. Hold Shift to keep it straight.</div>';
+  pos.innerHTML = '<div class="row"><label>Move all up / down</label><input type="number" id="offY" step="any" aria-label="Move all logos up or down"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag up or down. Logos stay centred left to right.</div>';
   menuNamed('Page setup').after(accordion('Position', pos));
   const refSection = $('#refLoad').closest('section'); refSection.querySelector('h2')?.remove();
   inspector.querySelector('.panel-title').after(accordion('Reference image', refSection));
-  const setOffset = (x, y) => { S.settings.offset = { x: rndU(x), y: rndU(y) }; saveSoon(); syncControls(); render(); };
-  $('#offX').onchange = e => { const v = parseFloat(e.target.value); setOffset(isFinite(v) ? v : 0, +S.settings.offset?.y || 0); };
-  $('#offY').onchange = e => { const v = parseFloat(e.target.value); setOffset(+S.settings.offset?.x || 0, isFinite(v) ? v : 0); };
-  $('#offReset').onclick = () => setOffset(0, 0);
+  const setOffset = y => { S.settings.offset = { x: 0, y: rndU(y) }; saveSoon(); syncControls(); render(); };
+  $('#offY').onchange = e => { const v = parseFloat(e.target.value); setOffset(isFinite(v) ? v : 0); };
+  $('#offReset').onclick = () => setOffset(0);
   const baseSync = syncControls;
-  syncControls = function () { baseSync(); refreshPageImageOption(); const o = S.settings.offset || {}; $('#offX').value = +o.x || 0; $('#offY').value = +o.y || 0; $('#offReset').disabled = !(+o.x || +o.y); };
+  syncControls = function () { baseSync(); refreshPageImageOption(); const y = +(S.settings.offset || {}).y || 0; $('#offY').value = y; $('#offReset').disabled = !y; };
   syncControls();
-  // Move all: while on, dragging anywhere on the page moves the whole layout (one undo step per drag).
-  const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos together. Hold Shift to move straight across or up and down.';
+  // Move all: while on, dragging on the page moves the whole layout up or down only (one undo step per drag).
+  const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos up or down together';
   $('#btnGridMm').after(moveAll);
   moveAll.onclick = () => { const on = !moveAll.classList.contains('on'); moveAll.classList.toggle('on', on); document.body.classList.toggle('move-all', on); moveAll.setAttribute('aria-pressed', on); };
   const pageEl = $('#page'); let shift = null;
   const movable = () => [...pageEl.children].filter((el, i) => i > 0 && el.id !== 'refImg' && el.id !== 'moveGuide' && el.getAttribute('stroke') !== '#000');
-  // Shift line hint: a dashed line across the page through the start point, along the locked direction.
-  const toPage = (cx, cy) => { const p = pageEl.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(pageEl.getScreenCTM().inverse()); };
+  // Line hint while dragging: a full-length dashed vertical line through the page centre.
   const dropGuide = () => { const g = pageEl.querySelector('#moveGuide'); if (g) g.remove(); };
-  const drawGuide = (axis) => {
-    if (!axis) { dropGuide(); return; }
-    let g = pageEl.querySelector('#moveGuide');
-    if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'moveGuide'; g.setAttribute('pointer-events', 'none'); pageEl.appendChild(g); }
-    const p = shift.p0, vb = pageEl.viewBox.baseVal, k = shift.ptPerPx, dash = `${8 * k} ${5 * k}`;
-    const ln = axis === 'x' ? [vb.x, p.y, vb.x + vb.width, p.y] : [p.x, vb.y, p.x, vb.y + vb.height];
-    g.innerHTML = `<line x1="${ln[0]}" y1="${ln[1]}" x2="${ln[2]}" y2="${ln[3]}" stroke="#0f766e" stroke-width="${1.5 * k}" stroke-dasharray="${dash}"/><circle cx="${p.x}" cy="${p.y}" r="${4 * k}" fill="#0f766e"/>`;
-    g.dataset.axis = axis;
+  const drawGuide = () => {
+    if (pageEl.querySelector('#moveGuide')) return;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'moveGuide'; g.setAttribute('pointer-events', 'none'); g.dataset.axis = 'y';
+    const pg = S.layout.pg, k = shift.ptPerPx;
+    g.innerHTML = `<line x1="${pg.w / 2}" y1="0" x2="${pg.w / 2}" y2="${pg.h}" stroke="#0f766e" stroke-width="${1.5 * k}" stroke-dasharray="${8 * k} ${5 * k}"/>`;
+    pageEl.appendChild(g);
   };
-  const applyShift = (cx, cy, straight) => {
-    shift.last = [cx, cy, straight];
-    shift.dx = (cx - shift.x0) * shift.ptPerPx; shift.dy = (cy - shift.y0) * shift.ptPerPx;
-    let axis = null;
-    if (straight) { if (Math.abs(shift.dx) >= Math.abs(shift.dy)) { shift.dy = 0; axis = 'x'; } else { shift.dx = 0; axis = 'y'; } }   // Shift: straight horizontal or vertical
-    movable().forEach(el => el.setAttribute('transform', `translate(${shift.dx} ${shift.dy})`));
-    drawGuide(axis);
-  };
-  const onShiftKey = e => { if (shift && shift.last && e.key === 'Shift') applyShift(shift.last[0], shift.last[1], e.type === 'keydown'); };
-  window.addEventListener('keydown', onShiftKey); window.addEventListener('keyup', onShiftKey);
   pageEl.addEventListener('pointerdown', e => {
     if (!document.body.classList.contains('move-all') || e.button !== 0 || !S.layout) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    shift = { x0: e.clientX, y0: e.clientY, p0: toPage(e.clientX, e.clientY), ptPerPx: S.layout.pg.w / pageEl.getBoundingClientRect().width, dx: 0, dy: 0 };
-    pageEl.setPointerCapture(e.pointerId);
+    shift = { y0: e.clientY, ptPerPx: S.layout.pg.w / pageEl.getBoundingClientRect().width, dy: 0 };
+    pageEl.setPointerCapture(e.pointerId); drawGuide();
   }, true);
   pageEl.addEventListener('pointermove', e => {
     if (!shift) return; e.stopImmediatePropagation();
-    applyShift(e.clientX, e.clientY, e.shiftKey);
+    shift.dy = (e.clientY - shift.y0) * shift.ptPerPx;
+    movable().forEach(el => el.setAttribute('transform', `translate(0 ${shift.dy})`));
   }, true);
   const endShift = e => {
     if (!shift) return; e.stopImmediatePropagation();
     const s = shift; shift = null; dropGuide();
-    if (Math.hypot(s.dx, s.dy) > 0) { const o = S.settings.offset || {}; setOffset((+o.x || 0) + fromPt(s.dx), (+o.y || 0) + fromPt(s.dy)); } else render();
+    if (s.dy) setOffset((+(S.settings.offset || {}).y || 0) + fromPt(s.dy)); else render();
   };
   pageEl.addEventListener('pointerup', endShift, true); pageEl.addEventListener('pointercancel', endShift, true);
   // Help: a plain-language guide for first-time users, opened from the top bar or the empty canvas.
@@ -2582,7 +2569,7 @@ function studioWorkspace() {
 <li><b>Logos per row:</b> type a number in <b>Per row</b>, or a pattern such as <b>3,3,1</b>.</li>
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
-<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down; a dashed line shows the direction), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
+<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag up or down (a dashed line marks the page centre; logos stay centred left to right), or type an exact value in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
 <li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. It fills the page; use <b>Fit</b> to choose how. To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
@@ -2599,7 +2586,6 @@ function studioWorkspace() {
 <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd>
 <dt><kbd>Ctrl</kbd> + <kbd>Y</kbd></dt><dd>Redo (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>)</dd>
 <dt><kbd>Ctrl</kbd> + drag</dt><dd>Copy a category</dd>
-<dt><kbd>Shift</kbd> + drag</dt><dd>With <b>Move all</b> on: move straight horizontally or vertically</dd>
 <dt>Wheel on a logo</dt><dd>Resize the clicked logo</dd>
 <dt><kbd>Esc</kbd></dt><dd>Close this guide</dd>
 </dl></section>
