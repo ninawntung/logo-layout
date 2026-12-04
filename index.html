@@ -166,7 +166,7 @@ aside>section,aside>.tool-menu{padding:14px 16px;border-bottom:1px solid var(--l
 .inspector{width:316px;flex:none;overflow:auto;background:var(--panel);border-left:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#d3d7de transparent}
 .inspector input[type=number]{width:58px}.inspector .row{gap:6px}
 .inspector input[type=range]{flex:1 1 60px;width:60px;min-width:0}
-.inspector #offX,.inspector #offY{width:72px}
+.inspector #offX,.inspector #offY{width:72px}.inspector #pageW,.inspector #pageH{width:68px}
 .panel-title{padding:16px 16px 10px;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 section h2{margin:0 0 10px;font-size:10.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
@@ -450,7 +450,7 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refShow" checked> Show</label></div>
     <div class="row"><label>Size</label><input type="range" id="refScale" min="10" max="300" step="1"><input type="number" id="refScaleNum" min="10" max="300" step="1" aria-label="Reference image size percentage">%</div>
     <div class="row"><label>Move X / Y</label><input type="number" id="refDx" step="0.5" aria-label="Reference image horizontal offset percentage"><input type="number" id="refDy" step="0.5" aria-label="Reference image vertical offset percentage">%</div>
-    <div class="row"><button id="refReset" type="button">Reset size</button><button id="refMatchPage" type="button" title="Set the page to the image's pixel size">Page = image size</button></div>
+    <div class="row"><button id="refReset" type="button">Reset size</button></div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refExport"> Include in SVG export (as background)</label></div>
   </section>
 
@@ -2311,7 +2311,8 @@ function refSync() {
   $("#refOpacity").value = REF.opacity; $("#refOpacityVal").textContent = REF.opacity + "%";
   $("#refFit").value = REF.fit; $("#refShow").checked = REF.show;
   $("#refScale").value = REF.scale; $("#refScaleNum").value = REF.scale; $("#refDx").value = REF.dx; $("#refDy").value = REF.dy; $("#refExport").checked = !!REF.exp;
-  for (const id of ["refRemove", "refReset", "refMatchPage"]) $("#" + id).disabled = !REF.url;
+  for (const id of ["refRemove", "refReset"]) $("#" + id).disabled = !REF.url;
+  refreshPageImageOption();
   $("#refLoad").textContent = REF.url ? "Replace image…" : "Load image…";
   $("#refName").textContent = REF.url ? REF.name : "No reference image";
 }
@@ -2327,16 +2328,28 @@ $("#refDx").onchange = e => { const v = parseFloat(e.target.value); refPlace({ d
 $("#refDy").onchange = e => { const v = parseFloat(e.target.value); refPlace({ dy: isFinite(v) ? v : 0 }); };
 $("#refReset").onclick = () => refPlace({ scale: 100, dx: 0, dy: 0 });
 $("#refExport").onchange = e => { REF.exp = e.target.checked; refSaveOpts(); };
-$("#refMatchPage").onclick = async () => {   // page becomes the image's pixel size; the image then fills it exactly
-  if (!REF.url) return;
+// Page setup → Size offers "Reference image size" once an image is loaded: the page becomes the image's pixel size.
+const PAGE_FROM_IMAGE = "Reference image size";
+function refreshPageImageOption() {
+  const sel = $("#pagePreset"); let opt = [...sel.options].find(o => o.value === PAGE_FROM_IMAGE);
+  if (!opt) { opt = document.createElement("option"); opt.value = opt.textContent = PAGE_FROM_IMAGE; sel.prepend(opt); }
+  const current = S.settings.page.preset === PAGE_FROM_IMAGE;
+  opt.hidden = !REF.url && !current; opt.disabled = !REF.url;   // kept visible (greyed) if this page size came from an image no longer loaded
+  sel.value = S.settings.page.preset;
+}
+async function pageFromImage() {
   let w = 0, h = 0; try { const img = await loadImg(REF.url); w = img.naturalWidth; h = img.naturalHeight; } catch (e) {}
-  if (!w || !h) { setStatus("Could not read this image's pixel size"); return; }
+  if (!w || !h) { setStatus("Could not read this image's pixel size"); syncControls(); return; }
   const preset = $("#pagePreset");
-  if (unit() !== "px") { preset.value = "Custom (px)"; preset.dispatchEvent(new Event("change")); }
-  S.settings.page.preset = "Custom (px)"; S.settings.page.w = w; S.settings.page.h = h;
+  if (unit() !== "px") { preset.value = "Custom (px)"; preset.dispatchEvent(new Event("change")); }   // existing path converts margins, gaps and moves
+  S.settings.page.preset = PAGE_FROM_IMAGE; S.settings.page.w = w; S.settings.page.h = h;
   saveSoon(); syncControls(); render(); refPlace({ scale: 100, dx: 0, dy: 0 });
-  setStatus(`Page set to ${w} × ${h} px to match the image`);
-};
+  setStatus(`Page set to ${w} × ${h} px to match the reference image`);
+}
+$("#pagePreset").addEventListener("change", e => {
+  if (e.target.value !== PAGE_FROM_IMAGE) return;
+  e.stopImmediatePropagation(); if (REF.url) pageFromImage(); else syncControls();
+}, true);
 $("#refLoad").onclick = () => $("#refFile").click();
 $("#refFile").onchange = e => {
   const f = e.target.files[0]; e.target.value = "";
@@ -2498,20 +2511,20 @@ function studioWorkspace() {
   // Status tone: green dot when saved/connected, amber when something needs attention.
   const status = $('#status'), tone = () => { const t = status.textContent; status.classList.toggle('is-warn', /fail|conflict|interrupt|could not|error|unavailable/i.test(t)); status.classList.toggle('is-ok', !status.classList.contains('is-warn') && /^(saved|connected|settings (loaded|downloaded))/i.test(t)); };
   new MutationObserver(tone).observe(status, { childList: true, characterData: true, subtree: true }); tone();
-  // Properties: Position (move the whole layout) after Page setup; Reference image gets its own section after Headings.
+  // Properties: Reference image first, then Page setup, Position (move the whole layout), Spacing, Headings, Advanced.
   const accordion = (label, ...nodes) => { const d = document.createElement('details'); d.className = 'tool-menu'; const s = document.createElement('summary'); s.textContent = label; d.append(s, ...nodes); return d; };
   const menuNamed = label => [...inspector.querySelectorAll(':scope > details.tool-menu')].find(d => d.querySelector('summary').textContent === label);
   const pos = document.createElement('section');
   pos.innerHTML = '<div class="row"><label>Move all X / Y</label><input type="number" id="offX" step="any" aria-label="Move all logos horizontally"><input type="number" id="offY" step="any" aria-label="Move all logos vertically"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag. Hold Shift to keep it straight.</div>';
   menuNamed('Page setup').after(accordion('Position', pos));
   const refSection = $('#refLoad').closest('section'); refSection.querySelector('h2')?.remove();
-  menuNamed('Headings').after(accordion('Reference image', refSection));
+  inspector.querySelector('.panel-title').after(accordion('Reference image', refSection));
   const setOffset = (x, y) => { S.settings.offset = { x: rndU(x), y: rndU(y) }; saveSoon(); syncControls(); render(); };
   $('#offX').onchange = e => { const v = parseFloat(e.target.value); setOffset(isFinite(v) ? v : 0, +S.settings.offset?.y || 0); };
   $('#offY').onchange = e => { const v = parseFloat(e.target.value); setOffset(+S.settings.offset?.x || 0, isFinite(v) ? v : 0); };
   $('#offReset').onclick = () => setOffset(0, 0);
   const baseSync = syncControls;
-  syncControls = function () { baseSync(); const o = S.settings.offset || {}; $('#offX').value = +o.x || 0; $('#offY').value = +o.y || 0; $('#offReset').disabled = !(+o.x || +o.y); };
+  syncControls = function () { baseSync(); refreshPageImageOption(); const o = S.settings.offset || {}; $('#offX').value = +o.x || 0; $('#offY').value = +o.y || 0; $('#offReset').disabled = !(+o.x || +o.y); };
   syncControls();
   // Move all: while on, dragging anywhere on the page moves the whole layout (one undo step per drag).
   const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos together';
@@ -2562,7 +2575,7 @@ function studioWorkspace() {
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
 <li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
-<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> and <b>Move X / Y</b>, or click <b>Page = image size</b> to make the page match the image. Then move all logos into its empty area.</li>
+<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> and <b>Move X / Y</b>. To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
 <li><b>Remove from the layout:</b> tick categories or groups and click <b>Delete</b>. Your logo files are never deleted; bring a category back with <b>Add</b>.</li>
