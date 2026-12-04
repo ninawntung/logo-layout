@@ -449,8 +449,6 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
     <div class="row"><label>Fit</label><select id="refFit"><option value="xMidYMid meet">Whole image (fit inside)</option><option value="xMidYMid slice">Fill page (crop)</option><option value="none">Stretch to page</option></select></div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refShow" checked> Show</label></div>
     <div class="row"><label>Size</label><input type="range" id="refScale" min="10" max="300" step="1"><input type="number" id="refScaleNum" min="10" max="300" step="1" aria-label="Reference image size percentage">%</div>
-    <div class="row"><label>Move X / Y</label><input type="number" id="refDx" step="0.5" aria-label="Reference image horizontal offset percentage"><input type="number" id="refDy" step="0.5" aria-label="Reference image vertical offset percentage">%</div>
-    <div class="row"><button id="refReset" type="button">Reset size</button></div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refExport"> Include in SVG export (as background)</label></div>
   </section>
 
@@ -2287,13 +2285,13 @@ $("#afFiles").onchange = e => { const f = [...e.target.files]; e.target.value = 
 }
 
 /* ---------------- reference image (screen only; exported as background only when chosen) ---------------- */
-const REF = { url: null, blob: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true, scale: 100, dx: 0, dy: 0, exp: false };
+const REF = { url: null, blob: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true, scale: 100, exp: false };
 try { Object.assign(REF, JSON.parse(localStorage.getItem("logoLayout:ref") || "{}"), { url: null, blob: null }); } catch (e) {}
-function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show, scale: REF.scale, dx: REF.dx, dy: REF.dy, exp: REF.exp })); } catch (e) {} }
-// Size is a % of the page box; X/Y move it by % of the page width/height. Unit-independent, so page-unit changes keep it in place.
+function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show, scale: REF.scale, exp: REF.exp })); } catch (e) {} }
+// Size is a % of the page box, always centred. Unit-independent, so page-unit changes keep it in place.
 function refRect(L) {
   const k = (+REF.scale || 100) / 100, w = L.pg.w * k, h = L.pg.h * k;
-  return { x: (L.pg.w - w) / 2 + L.pg.w * (+REF.dx || 0) / 100, y: (L.pg.h - h) / 2 + L.pg.h * (+REF.dy || 0) / 100, w, h };
+  return { x: (L.pg.w - w) / 2, y: (L.pg.h - h) / 2, w, h };
 }
 function refSvg(L) {
   if (!REF.url || !REF.show) return "";
@@ -2310,8 +2308,8 @@ async function refExportSvg(L) {
 function refSync() {
   $("#refOpacity").value = REF.opacity; $("#refOpacityVal").textContent = REF.opacity + "%";
   $("#refFit").value = REF.fit; $("#refShow").checked = REF.show;
-  $("#refScale").value = REF.scale; $("#refScaleNum").value = REF.scale; $("#refDx").value = REF.dx; $("#refDy").value = REF.dy; $("#refExport").checked = !!REF.exp;
-  for (const id of ["refRemove", "refReset"]) $("#" + id).disabled = !REF.url;
+  $("#refScale").value = REF.scale; $("#refScaleNum").value = REF.scale; $("#refExport").checked = !!REF.exp;
+  $("#refRemove").disabled = !REF.url;
   refreshPageImageOption();
   $("#refLoad").textContent = REF.url ? "Replace image…" : "Load image…";
   $("#refName").textContent = REF.url ? REF.name : "No reference image";
@@ -2324,9 +2322,6 @@ function refSetFile(blob, name) {
 const refPlace = (patch) => { Object.assign(REF, patch); refSync(); refSaveOpts(); render(); };
 $("#refScale").oninput = e => refPlace({ scale: +e.target.value });
 $("#refScaleNum").onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) refPlace({ scale: Math.min(1000, Math.max(1, Math.round(v))) }); else refSync(); };
-$("#refDx").onchange = e => { const v = parseFloat(e.target.value); refPlace({ dx: isFinite(v) ? v : 0 }); };
-$("#refDy").onchange = e => { const v = parseFloat(e.target.value); refPlace({ dy: isFinite(v) ? v : 0 }); };
-$("#refReset").onclick = () => refPlace({ scale: 100, dx: 0, dy: 0 });
 $("#refExport").onchange = e => { REF.exp = e.target.checked; refSaveOpts(); };
 // Page setup → Size offers "Reference image size" once an image is loaded: the page becomes the image's pixel size.
 const PAGE_FROM_IMAGE = "Reference image size";
@@ -2343,7 +2338,7 @@ async function pageFromImage() {
   const preset = $("#pagePreset");
   if (unit() !== "px") { preset.value = "Custom (px)"; preset.dispatchEvent(new Event("change")); }   // existing path converts margins, gaps and moves
   S.settings.page.preset = PAGE_FROM_IMAGE; S.settings.page.w = w; S.settings.page.h = h;
-  saveSoon(); syncControls(); render(); refPlace({ scale: 100, dx: 0, dy: 0 });
+  saveSoon(); syncControls(); render(); refPlace({ scale: 100 });
   setStatus(`Page set to ${w} × ${h} px to match the reference image`);
 }
 $("#pagePreset").addEventListener("change", e => {
@@ -2575,7 +2570,7 @@ function studioWorkspace() {
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
 <li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
-<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> and <b>Move X / Y</b>. To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
+<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> (it stays centred). To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
 <li><b>Remove from the layout:</b> tick categories or groups and click <b>Delete</b>. Your logo files are never deleted; bring a category back with <b>Add</b>.</li>
@@ -2610,7 +2605,6 @@ function studioWorkspace() {
 studioWorkspace();
 
 </script>
-
 <script>
 // One history for manual controls and the shared layout engine. Never captures assets.
 (()=>{
