@@ -165,6 +165,8 @@ aside{width:344px;padding:0 0 28px;background:var(--panel);border-right:1px soli
 aside>section,aside>.tool-menu{padding:14px 16px;border-bottom:1px solid var(--line)}
 .inspector{width:316px;flex:none;overflow:auto;background:var(--panel);border-left:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#d3d7de transparent}
 .inspector input[type=number]{width:58px}.inspector .row{gap:6px}
+.inspector input[type=range]{flex:1 1 60px;width:60px;min-width:0}
+.inspector #offX,.inspector #offY{width:72px}
 .panel-title{padding:16px 16px 10px;font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 section h2{margin:0 0 10px;font-size:10.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
@@ -275,6 +277,8 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
 @media(max-width:1000px){header{gap:6px;padding:0 10px}#status{max-width:200px}main{flex-direction:row;flex-wrap:wrap;overflow:auto}aside{width:50%;max-height:none;border-right:1px solid var(--line)}.inspector{width:50%;order:3;flex:1 1 300px;border-left:0;border-top:1px solid var(--line)}.workspace{order:-1;flex:1 1 100%;min-height:70vh}}
 @media(max-width:700px){header{height:auto;padding:8px 10px;flex-wrap:wrap}header h1 span:not(.brand-mark){display:none}#status{order:10;flex:1 1 100%;max-width:none}aside,.inspector{width:100%;flex:1 1 100%;border-right:0}.stage{padding:16px}.empty{padding:24px}}
 .empty:not([hidden])~#page{display:none}
+.move-all #page,.move-all #page *{cursor:move!important}
+.move-all .stage{background-color:#e6f1ef}
 /* Help guide */
 #btnHelp{color:var(--muted)}#btnHelp:hover:not(:disabled){color:var(--text)}
 .link-button{display:inline;min-height:0;margin-top:16px;padding:0;border:0;background:none;color:var(--accent);font-weight:550;text-decoration:underline;text-underline-offset:3px}
@@ -444,7 +448,10 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
     <div class="row"><label>Opacity</label><input type="range" id="refOpacity" min="0" max="100" step="1"><span id="refOpacityVal" style="min-width:36px;text-align:right"></span></div>
     <div class="row"><label>Fit</label><select id="refFit"><option value="xMidYMid meet">Whole image (fit inside)</option><option value="xMidYMid slice">Fill page (crop)</option><option value="none">Stretch to page</option></select></div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refShow" checked> Show</label></div>
-    
+    <div class="row"><label>Size</label><input type="range" id="refScale" min="10" max="300" step="1"><input type="number" id="refScaleNum" min="10" max="300" step="1" aria-label="Reference image size percentage">%</div>
+    <div class="row"><label>Move X / Y</label><input type="number" id="refDx" step="0.5" aria-label="Reference image horizontal offset percentage"><input type="number" id="refDy" step="0.5" aria-label="Reference image vertical offset percentage">%</div>
+    <div class="row"><button id="refReset" type="button">Reset size</button><button id="refMatchPage" type="button" title="Set the page to the image's pixel size">Page = image size</button></div>
+    <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refExport"> Include in SVG export (as background)</label></div>
   </section>
 
   <section>
@@ -492,6 +499,7 @@ function defaultSettings() {
     hidden: [],     // logo keys unticked in "Logos on this page" (not shown or exported; files untouched)
     auto: { minutes: 0, exportOnChange: false },
     grid: { on: false, units: false },
+    offset: { x: 0, y: 0 },   // move the whole layout (page units); the reference image stays put
     pdf: { svgVector: true },
     raster: { dpi: 300 }
   };
@@ -676,7 +684,7 @@ async function processAll() {
 function mergeSettings(saved) {
   const d = defaultSettings();
   const out = { ...d, ...saved };
-  for (const k of ["page", "heading", "scale", "limits", "trim", "auto", "grid", "pdf", "raster"]) out[k] = { ...d[k], ...(saved[k] || {}) };
+  for (const k of ["page", "heading", "scale", "limits", "trim", "auto", "grid", "offset", "pdf", "raster"]) out[k] = { ...d[k], ...(saved[k] || {}) };
   if (saved.scale && !saved.scale.profile) out.scale.profile = "legacy";
   out.cats = saved.cats || {}; out.logos = saved.logos || {}; out.order = saved.order || []; out.moves = saved.moves || {};
   out.catOrder = saved.catOrder || []; out.hidden = saved.hidden || [];
@@ -1257,6 +1265,12 @@ function computeLayout() {
     });
     y = top + line[0].lineBody;
   });
+  // Move the whole layout as one block (sizes unchanged), e.g. to sit in an empty area of the reference image.
+  const ox = toPt(+st.offset?.x || 0), oy = toPt(+st.offset?.y || 0);
+  if (ox || oy) res.blocks.forEach(b => {
+    b.colX += ox; if (b.headTop != null) { b.headTop += oy; b.headBase += oy; }
+    b.rowYs = (b.rowYs || []).map(v => v + oy); b.rows.flat().forEach(it => { it.x += ox; it.y += oy; });
+  });
   res.blocks.forEach(b => b.rows.flat().forEach(it => {
     if (it.x < m - 1e-6 || it.y < m - 1e-6 || it.x + it.w > pg.w - m + 1e-6 || it.y + it.h > pg.h - m + 1e-6) {
       if (!warnings.some(w => w.includes("exceeds the page margins"))) warnings.push("This layout exceeds the page margins. Logo sizes are kept fixed for this paper; adjust spacing or use larger paper.");
@@ -1583,6 +1597,7 @@ function bind() {
       S.settings.scale.fixedLD = +(S.settings.scale.fixedLD * k).toFixed(1);
       S.settings.heading.size = p.unit === "px" ? 18 : 14;
       for (const v of Object.values(S.settings.logos)) { if (v.dx) v.dx = +(v.dx * k).toFixed(2); if (v.dy) v.dy = +(v.dy * k).toFixed(2); }
+      const o = S.settings.offset; if (o) { o.x = +((+o.x || 0) * k).toFixed(2); o.y = +((+o.y || 0) * k).toFixed(2); }
     }
   });
   $("#btnPortrait").onclick = changed(() => { const p = S.settings.page; if (p.w > p.h) [p.w, p.h] = [p.h, p.w]; });
@@ -2018,7 +2033,8 @@ function prefixIds(str, p) {
 }
 async function exportSvg() {
   const L = computeLayout(), st = S.settings, u = unit();
-  let h = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${st.page.w}${u}" height="${st.page.h}${u}" viewBox="0 0 ${L.pg.w} ${L.pg.h}">\n`;   // no background rectangle: transparent
+  let h = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${st.page.w}${u}" height="${st.page.h}${u}" viewBox="0 0 ${L.pg.w} ${L.pg.h}">\n`;   // transparent unless the reference image is exported as background
+  h += await refExportSvg(L);
   let n = 0;
   L.blocks.forEach((b, bi) => {
     h += `<g id="category-${bi + 1}">\n`;
@@ -2270,26 +2286,57 @@ $("#afFiles").onchange = e => { const f = [...e.target.files]; e.target.value = 
   stage.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); stage.classList.remove("filedrop"); addLogoFiles([...e.dataTransfer.files]); });
 }
 
-/* ---------------- reference image (screen only, never exported) ---------------- */
-const REF = { url: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true };
-try { Object.assign(REF, JSON.parse(localStorage.getItem("logoLayout:ref") || "{}"), { url: null }); } catch (e) {}
-function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show })); } catch (e) {} }
+/* ---------------- reference image (screen only; exported as background only when chosen) ---------------- */
+const REF = { url: null, blob: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true, scale: 100, dx: 0, dy: 0, exp: false };
+try { Object.assign(REF, JSON.parse(localStorage.getItem("logoLayout:ref") || "{}"), { url: null, blob: null }); } catch (e) {}
+function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show, scale: REF.scale, dx: REF.dx, dy: REF.dy, exp: REF.exp })); } catch (e) {} }
+// Size is a % of the page box; X/Y move it by % of the page width/height. Unit-independent, so page-unit changes keep it in place.
+function refRect(L) {
+  const k = (+REF.scale || 100) / 100, w = L.pg.w * k, h = L.pg.h * k;
+  return { x: (L.pg.w - w) / 2 + L.pg.w * (+REF.dx || 0) / 100, y: (L.pg.h - h) / 2 + L.pg.h * (+REF.dy || 0) / 100, w, h };
+}
 function refSvg(L) {
   if (!REF.url || !REF.show) return "";
-  return `<image id="refImg" href="${REF.url}" x="0" y="0" width="${L.pg.w}" height="${L.pg.h}" preserveAspectRatio="${REF.fit}" opacity="${REF.opacity / 100}" pointer-events="none"/>`;
+  const r = refRect(L);
+  return `<image id="refImg" href="${REF.url}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" preserveAspectRatio="${REF.fit}" opacity="${REF.opacity / 100}" pointer-events="none"/>`;
+}
+// Background layer for SVG export: the same placement at full opacity, embedded so the file stands alone.
+async function refExportSvg(L) {
+  if (!REF.exp || !REF.blob) return "";
+  const data = await new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => fail(fr.error); fr.readAsDataURL(REF.blob); });
+  const r = refRect(L);
+  return `<g id="background"><image x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" preserveAspectRatio="${REF.fit}" xlink:href="${data}"/></g>\n`;
 }
 function refSync() {
   $("#refOpacity").value = REF.opacity; $("#refOpacityVal").textContent = REF.opacity + "%";
   $("#refFit").value = REF.fit; $("#refShow").checked = REF.show;
-  $("#refRemove").disabled = !REF.url;
+  $("#refScale").value = REF.scale; $("#refScaleNum").value = REF.scale; $("#refDx").value = REF.dx; $("#refDy").value = REF.dy; $("#refExport").checked = !!REF.exp;
+  for (const id of ["refRemove", "refReset", "refMatchPage"]) $("#" + id).disabled = !REF.url;
   $("#refLoad").textContent = REF.url ? "Replace image…" : "Load image…";
   $("#refName").textContent = REF.url ? REF.name : "No reference image";
 }
 function refSetFile(blob, name) {
   if (REF.url) URL.revokeObjectURL(REF.url);
-  REF.url = blob ? URL.createObjectURL(blob) : null; REF.name = blob ? name : "";
+  REF.url = blob ? URL.createObjectURL(blob) : null; REF.blob = blob || null; REF.name = blob ? name : "";
   refSync(); refSaveOpts(); render();
 }
+const refPlace = (patch) => { Object.assign(REF, patch); refSync(); refSaveOpts(); render(); };
+$("#refScale").oninput = e => refPlace({ scale: +e.target.value });
+$("#refScaleNum").onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) refPlace({ scale: Math.min(1000, Math.max(1, Math.round(v))) }); else refSync(); };
+$("#refDx").onchange = e => { const v = parseFloat(e.target.value); refPlace({ dx: isFinite(v) ? v : 0 }); };
+$("#refDy").onchange = e => { const v = parseFloat(e.target.value); refPlace({ dy: isFinite(v) ? v : 0 }); };
+$("#refReset").onclick = () => refPlace({ scale: 100, dx: 0, dy: 0 });
+$("#refExport").onchange = e => { REF.exp = e.target.checked; refSaveOpts(); };
+$("#refMatchPage").onclick = async () => {   // page becomes the image's pixel size; the image then fills it exactly
+  if (!REF.url) return;
+  let w = 0, h = 0; try { const img = await loadImg(REF.url); w = img.naturalWidth; h = img.naturalHeight; } catch (e) {}
+  if (!w || !h) { setStatus("Could not read this image's pixel size"); return; }
+  const preset = $("#pagePreset");
+  if (unit() !== "px") { preset.value = "Custom (px)"; preset.dispatchEvent(new Event("change")); }
+  S.settings.page.preset = "Custom (px)"; S.settings.page.w = w; S.settings.page.h = h;
+  saveSoon(); syncControls(); render(); refPlace({ scale: 100, dx: 0, dy: 0 });
+  setStatus(`Page set to ${w} × ${h} px to match the image`);
+};
 $("#refLoad").onclick = () => $("#refFile").click();
 $("#refFile").onchange = e => {
   const f = e.target.files[0]; e.target.value = "";
@@ -2451,6 +2498,44 @@ function studioWorkspace() {
   // Status tone: green dot when saved/connected, amber when something needs attention.
   const status = $('#status'), tone = () => { const t = status.textContent; status.classList.toggle('is-warn', /fail|conflict|interrupt|could not|error|unavailable/i.test(t)); status.classList.toggle('is-ok', !status.classList.contains('is-warn') && /^(saved|connected|settings (loaded|downloaded))/i.test(t)); };
   new MutationObserver(tone).observe(status, { childList: true, characterData: true, subtree: true }); tone();
+  // Properties: Position (move the whole layout) after Page setup; Reference image gets its own section after Headings.
+  const accordion = (label, ...nodes) => { const d = document.createElement('details'); d.className = 'tool-menu'; const s = document.createElement('summary'); s.textContent = label; d.append(s, ...nodes); return d; };
+  const menuNamed = label => [...inspector.querySelectorAll(':scope > details.tool-menu')].find(d => d.querySelector('summary').textContent === label);
+  const pos = document.createElement('section');
+  pos.innerHTML = '<div class="row"><label>Move all X / Y</label><input type="number" id="offX" step="any" aria-label="Move all logos horizontally"><input type="number" id="offY" step="any" aria-label="Move all logos vertically"> <span class="u"></span></div><div class="row"><label></label><button type="button" id="offReset">Re-centre</button></div><div class="hint">Or turn on <b>Move all</b> above the canvas and drag.</div>';
+  menuNamed('Page setup').after(accordion('Position', pos));
+  const refSection = $('#refLoad').closest('section'); refSection.querySelector('h2')?.remove();
+  menuNamed('Headings').after(accordion('Reference image', refSection));
+  const setOffset = (x, y) => { S.settings.offset = { x: rndU(x), y: rndU(y) }; saveSoon(); syncControls(); render(); };
+  $('#offX').onchange = e => { const v = parseFloat(e.target.value); setOffset(isFinite(v) ? v : 0, +S.settings.offset?.y || 0); };
+  $('#offY').onchange = e => { const v = parseFloat(e.target.value); setOffset(+S.settings.offset?.x || 0, isFinite(v) ? v : 0); };
+  $('#offReset').onclick = () => setOffset(0, 0);
+  const baseSync = syncControls;
+  syncControls = function () { baseSync(); const o = S.settings.offset || {}; $('#offX').value = +o.x || 0; $('#offY').value = +o.y || 0; $('#offReset').disabled = !(+o.x || +o.y); };
+  syncControls();
+  // Move all: while on, dragging anywhere on the page moves the whole layout (one undo step per drag).
+  const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos together';
+  $('#btnGridMm').after(moveAll);
+  moveAll.onclick = () => { const on = !moveAll.classList.contains('on'); moveAll.classList.toggle('on', on); document.body.classList.toggle('move-all', on); moveAll.setAttribute('aria-pressed', on); };
+  const pageEl = $('#page'); let shift = null;
+  const movable = () => [...pageEl.children].filter((el, i) => i > 0 && el.id !== 'refImg' && el.getAttribute('stroke') !== '#000');
+  pageEl.addEventListener('pointerdown', e => {
+    if (!document.body.classList.contains('move-all') || e.button !== 0 || !S.layout) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    shift = { x0: e.clientX, y0: e.clientY, ptPerPx: S.layout.pg.w / pageEl.getBoundingClientRect().width, dx: 0, dy: 0 };
+    pageEl.setPointerCapture(e.pointerId);
+  }, true);
+  pageEl.addEventListener('pointermove', e => {
+    if (!shift) return; e.stopImmediatePropagation();
+    shift.dx = (e.clientX - shift.x0) * shift.ptPerPx; shift.dy = (e.clientY - shift.y0) * shift.ptPerPx;
+    movable().forEach(el => el.setAttribute('transform', `translate(${shift.dx} ${shift.dy})`));
+  }, true);
+  const endShift = e => {
+    if (!shift) return; e.stopImmediatePropagation();
+    const s = shift; shift = null;
+    if (Math.hypot(s.dx, s.dy) > 0) { const o = S.settings.offset || {}; setOffset((+o.x || 0) + fromPt(s.dx), (+o.y || 0) + fromPt(s.dy)); } else render();
+  };
+  pageEl.addEventListener('pointerup', endShift, true); pageEl.addEventListener('pointercancel', endShift, true);
   // Help: a plain-language guide for first-time users, opened from the top bar or the empty canvas.
   const help = document.createElement('dialog'); help.id = 'helpDialog'; help.setAttribute('aria-labelledby', 'helpTitle');
   help.innerHTML = `<div class="help-head"><h2 id="helpTitle">How to use Logo Layout</h2><button type="button" data-help-close aria-label="Close help">&times;</button></div>
@@ -2475,6 +2560,8 @@ function studioWorkspace() {
 <li><b>Logos per row:</b> type a number in <b>Per row</b>, or a pattern such as <b>3,3,1</b>.</li>
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
+<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag, or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
+<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> and <b>Move X / Y</b>, or click <b>Page = image size</b> to make the page match the image. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
 <li><b>Remove from the layout:</b> tick categories or groups and click <b>Delete</b>. Your logo files are never deleted; bring a category back with <b>Add</b>.</li>
@@ -2484,6 +2571,7 @@ function studioWorkspace() {
 <li>When the browser is allowed to write to your folder, settings save there as <b>logo-layout.json</b>. Otherwise they save in this browser only.</li>
 <li><b>Settings &rarr; Download settings</b> keeps a backup copy. Use <b>Settings &rarr; Load settings</b> to restore it after opening the same folder.</li>
 <li><b>Export SVG</b> saves the finished artwork. Headings stay editable text when <b>Include headings in exports</b> is on (Properties &rarr; Headings).</li>
+<li>To export the background too, tick <b>Include in SVG export</b> in Properties &rarr; Reference image. It is placed exactly as on screen, at full strength, behind the logos.</li>
 </ul></section>
 <section data-help-panel="keys" hidden><dl class="help-keys">
 <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd>
