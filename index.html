@@ -386,7 +386,6 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
     <div class="row"><label>Orientation</label><button id="btnPortrait">Portrait</button><button id="btnLandscape">Landscape</button></div>
     <div class="row"><label>Width × height</label><input type="number" id="pageW" step="any"> × <input type="number" id="pageH" step="any"> <span class="u"></span></div>
     <div class="row"><label>Margin</label><input type="number" id="margin" step="any" min="0"> <span class="u"></span></div>
-    <div class="row"><label>Vertical position</label><select id="valign"><option value="center">Centre</option><option value="top">Top</option></select></div>
   </section>
 
   <section>
@@ -448,7 +447,6 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
     <div class="row"><label>Opacity</label><input type="range" id="refOpacity" min="0" max="100" step="1"><span id="refOpacityVal" style="min-width:36px;text-align:right"></span></div>
     <div class="row"><label>Fit</label><select id="refFit"><option value="xMidYMid meet">Whole image (fit inside)</option><option value="xMidYMid slice">Fill page (crop)</option><option value="none">Stretch to page</option></select></div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refShow" checked> Show</label></div>
-    <div class="row"><label>Size</label><input type="range" id="refScale" min="10" max="300" step="1"><input type="number" id="refScaleNum" min="10" max="300" step="1" aria-label="Reference image size percentage">%</div>
     <div class="row"><label></label><label style="min-width:0;color:var(--text)"><input type="checkbox" id="refExport"> Include in SVG export (as background)</label></div>
   </section>
 
@@ -1239,7 +1237,7 @@ function computeLayout() {
   if (!validPaperReference(st.scale.paperRef) && Number.isFinite(res.LD) && res.LD > 0) setPaperReference(res.LD, pg);
   // positions
   // centred; when hand sizes overflow, spread the overflow evenly into the top and bottom margins
-  let y = m + (st.page.valign === "center" ? (handOver ? (ch - res.total) / 2 : Math.max(0, (ch - res.total) / 2)) : 0);
+  let y = m + (handOver ? (ch - res.total) / 2 : Math.max(0, (ch - res.total) / 2));   // always vertically centred
   res.lines.forEach((line, li) => {
     if (li > 0) y += secGap;
     let top = y;
@@ -1557,7 +1555,7 @@ function syncControls() {
   useCustomScale();
   const st = S.settings, p = st.page;
   $("#pagePreset").value = p.preset;
-  $("#pageW").value = p.w; $("#pageH").value = p.h; $("#margin").value = p.margin; $("#valign").value = p.valign;
+  $("#pageW").value = p.w; $("#pageH").value = p.h; $("#margin").value = p.margin;
   $("#gap").value = st.gap; $("#secGap").value = st.secGap; $("#spaceX").value = st.spaceX || 0; $("#spaceY").value = st.spaceY || 0;
   $("#scalePreset").value = "custom"; $("#sizeMode").value = st.scale.mode; $("#fixedLD").value = st.scale.fixedLD;
   $("#fixedRow").hidden = st.scale.mode !== "fixed";
@@ -1613,7 +1611,6 @@ function bind() {
   num("#limMax", v => S.settings.limits.max = Math.max(100, v));
   num("#headingGap", v => S.settings.heading.gap = Math.max(0, v));
   num("#headSize", v => S.settings.heading.size = Math.max(1, v));
-  $("#valign").onchange = changed(e => S.settings.page.valign = e.target.value);
   $("#showRowSharing").onchange = () => renderCats();
   $("#scalePreset").onchange = changed(e => S.settings.scale.preset = e.target.value, { cats: true });
   $("#sizeMode").onchange = changed(e => { S.settings.scale.mode = e.target.value; if (e.target.value === "fixed") setPaperReference(toPt(+S.settings.scale.fixedLD || 10)); });
@@ -2285,13 +2282,12 @@ $("#afFiles").onchange = e => { const f = [...e.target.files]; e.target.value = 
 }
 
 /* ---------------- reference image (screen only; exported as background only when chosen) ---------------- */
-const REF = { url: null, blob: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true, scale: 100, exp: false };
+const REF = { url: null, blob: null, name: "", opacity: 50, fit: "xMidYMid meet", show: true, exp: false };
 try { Object.assign(REF, JSON.parse(localStorage.getItem("logoLayout:ref") || "{}"), { url: null, blob: null }); } catch (e) {}
-function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show, scale: REF.scale, exp: REF.exp })); } catch (e) {} }
-// Size is a % of the page box, always centred. Unit-independent, so page-unit changes keep it in place.
+function refSaveOpts() { try { localStorage.setItem("logoLayout:ref", JSON.stringify({ name: REF.name, opacity: REF.opacity, fit: REF.fit, show: REF.show, exp: REF.exp })); } catch (e) {} }
+// The image always fills the page box (scaled by Fit). Unit-independent, so page-unit changes keep it in place.
 function refRect(L) {
-  const k = (+REF.scale || 100) / 100, w = L.pg.w * k, h = L.pg.h * k;
-  return { x: (L.pg.w - w) / 2, y: (L.pg.h - h) / 2, w, h };
+  return { x: 0, y: 0, w: L.pg.w, h: L.pg.h };
 }
 function refSvg(L) {
   if (!REF.url || !REF.show) return "";
@@ -2308,7 +2304,7 @@ async function refExportSvg(L) {
 function refSync() {
   $("#refOpacity").value = REF.opacity; $("#refOpacityVal").textContent = REF.opacity + "%";
   $("#refFit").value = REF.fit; $("#refShow").checked = REF.show;
-  $("#refScale").value = REF.scale; $("#refScaleNum").value = REF.scale; $("#refExport").checked = !!REF.exp;
+  $("#refExport").checked = !!REF.exp;
   $("#refRemove").disabled = !REF.url;
   refreshPageImageOption();
   $("#refLoad").textContent = REF.url ? "Replace image…" : "Load image…";
@@ -2319,9 +2315,6 @@ function refSetFile(blob, name) {
   REF.url = blob ? URL.createObjectURL(blob) : null; REF.blob = blob || null; REF.name = blob ? name : "";
   refSync(); refSaveOpts(); render();
 }
-const refPlace = (patch) => { Object.assign(REF, patch); refSync(); refSaveOpts(); render(); };
-$("#refScale").oninput = e => refPlace({ scale: +e.target.value });
-$("#refScaleNum").onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) refPlace({ scale: Math.min(1000, Math.max(1, Math.round(v))) }); else refSync(); };
 $("#refExport").onchange = e => { REF.exp = e.target.checked; refSaveOpts(); };
 // Page setup → Size offers "Reference image size" once an image is loaded: the page becomes the image's pixel size.
 const PAGE_FROM_IMAGE = "Reference image size";
@@ -2338,7 +2331,7 @@ async function pageFromImage() {
   const preset = $("#pagePreset");
   if (unit() !== "px") { preset.value = "Custom (px)"; preset.dispatchEvent(new Event("change")); }   // existing path converts margins, gaps and moves
   S.settings.page.preset = PAGE_FROM_IMAGE; S.settings.page.w = w; S.settings.page.h = h;
-  saveSoon(); syncControls(); render(); refPlace({ scale: 100 });
+  saveSoon(); syncControls(); render();
   setStatus(`Page set to ${w} × ${h} px to match the reference image`);
 }
 $("#pagePreset").addEventListener("change", e => {
@@ -2522,26 +2515,46 @@ function studioWorkspace() {
   syncControls = function () { baseSync(); refreshPageImageOption(); const o = S.settings.offset || {}; $('#offX').value = +o.x || 0; $('#offY').value = +o.y || 0; $('#offReset').disabled = !(+o.x || +o.y); };
   syncControls();
   // Move all: while on, dragging anywhere on the page moves the whole layout (one undo step per drag).
-  const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos together';
+  const moveAll = document.createElement('button'); moveAll.type = 'button'; moveAll.id = 'btnMoveAll'; moveAll.textContent = 'Move all'; moveAll.title = 'Drag on the page to move all logos together. Hold Shift to move straight across or up and down.';
   $('#btnGridMm').after(moveAll);
   moveAll.onclick = () => { const on = !moveAll.classList.contains('on'); moveAll.classList.toggle('on', on); document.body.classList.toggle('move-all', on); moveAll.setAttribute('aria-pressed', on); };
   const pageEl = $('#page'); let shift = null;
-  const movable = () => [...pageEl.children].filter((el, i) => i > 0 && el.id !== 'refImg' && el.getAttribute('stroke') !== '#000');
+  const movable = () => [...pageEl.children].filter((el, i) => i > 0 && el.id !== 'refImg' && el.id !== 'moveGuide' && el.getAttribute('stroke') !== '#000');
+  // Shift line hint: a dashed line across the page through the start point, along the locked direction.
+  const toPage = (cx, cy) => { const p = pageEl.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(pageEl.getScreenCTM().inverse()); };
+  const dropGuide = () => { const g = pageEl.querySelector('#moveGuide'); if (g) g.remove(); };
+  const drawGuide = (axis) => {
+    if (!axis) { dropGuide(); return; }
+    let g = pageEl.querySelector('#moveGuide');
+    if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'moveGuide'; g.setAttribute('pointer-events', 'none'); pageEl.appendChild(g); }
+    const p = shift.p0, vb = pageEl.viewBox.baseVal, k = shift.ptPerPx, dash = `${8 * k} ${5 * k}`;
+    const ln = axis === 'x' ? [vb.x, p.y, vb.x + vb.width, p.y] : [p.x, vb.y, p.x, vb.y + vb.height];
+    g.innerHTML = `<line x1="${ln[0]}" y1="${ln[1]}" x2="${ln[2]}" y2="${ln[3]}" stroke="#0f766e" stroke-width="${1.5 * k}" stroke-dasharray="${dash}"/><circle cx="${p.x}" cy="${p.y}" r="${4 * k}" fill="#0f766e"/>`;
+    g.dataset.axis = axis;
+  };
+  const applyShift = (cx, cy, straight) => {
+    shift.last = [cx, cy, straight];
+    shift.dx = (cx - shift.x0) * shift.ptPerPx; shift.dy = (cy - shift.y0) * shift.ptPerPx;
+    let axis = null;
+    if (straight) { if (Math.abs(shift.dx) >= Math.abs(shift.dy)) { shift.dy = 0; axis = 'x'; } else { shift.dx = 0; axis = 'y'; } }   // Shift: straight horizontal or vertical
+    movable().forEach(el => el.setAttribute('transform', `translate(${shift.dx} ${shift.dy})`));
+    drawGuide(axis);
+  };
+  const onShiftKey = e => { if (shift && shift.last && e.key === 'Shift') applyShift(shift.last[0], shift.last[1], e.type === 'keydown'); };
+  window.addEventListener('keydown', onShiftKey); window.addEventListener('keyup', onShiftKey);
   pageEl.addEventListener('pointerdown', e => {
     if (!document.body.classList.contains('move-all') || e.button !== 0 || !S.layout) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    shift = { x0: e.clientX, y0: e.clientY, ptPerPx: S.layout.pg.w / pageEl.getBoundingClientRect().width, dx: 0, dy: 0 };
+    shift = { x0: e.clientX, y0: e.clientY, p0: toPage(e.clientX, e.clientY), ptPerPx: S.layout.pg.w / pageEl.getBoundingClientRect().width, dx: 0, dy: 0 };
     pageEl.setPointerCapture(e.pointerId);
   }, true);
   pageEl.addEventListener('pointermove', e => {
     if (!shift) return; e.stopImmediatePropagation();
-    shift.dx = (e.clientX - shift.x0) * shift.ptPerPx; shift.dy = (e.clientY - shift.y0) * shift.ptPerPx;
-    if (e.shiftKey) { if (Math.abs(shift.dx) >= Math.abs(shift.dy)) shift.dy = 0; else shift.dx = 0; }   // Shift: straight horizontal or vertical
-    movable().forEach(el => el.setAttribute('transform', `translate(${shift.dx} ${shift.dy})`));
+    applyShift(e.clientX, e.clientY, e.shiftKey);
   }, true);
   const endShift = e => {
     if (!shift) return; e.stopImmediatePropagation();
-    const s = shift; shift = null;
+    const s = shift; shift = null; dropGuide();
     if (Math.hypot(s.dx, s.dy) > 0) { const o = S.settings.offset || {}; setOffset((+o.x || 0) + fromPt(s.dx), (+o.y || 0) + fromPt(s.dy)); } else render();
   };
   pageEl.addEventListener('pointerup', endShift, true); pageEl.addEventListener('pointercancel', endShift, true);
@@ -2569,8 +2582,8 @@ function studioWorkspace() {
 <li><b>Logos per row:</b> type a number in <b>Per row</b>, or a pattern such as <b>3,3,1</b>.</li>
 <li><b>One logo bigger or smaller:</b> click the logo on the page, then scroll the mouse wheel while the pointer is inside it.</li>
 <li><b>Move a logo:</b> drag it on the page. <b>Reset selected hand edits</b> above the page puts selected logos back.</li>
-<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
-<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. Set its <b>Size</b> (it stays centred). To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
+<li><b>Move all logos together:</b> turn on <b>Move all</b> above the page and drag (hold <kbd>Shift</kbd> to move straight across or straight up and down; a dashed line shows the direction), or type exact values in Properties &rarr; <b>Position</b>. <b>Re-centre</b> puts them back.</li>
+<li><b>Fit into a background:</b> load your artwork in Properties &rarr; <b>Reference image</b>. It fills the page; use <b>Fit</b> to choose how. To make the page exactly the image's size, choose <b>Reference image size</b> in Page setup &rarr; Size. Then move all logos into its empty area.</li>
 <li><b>Groups and rows:</b> click <b>Add group</b>, then drag a category by its &#x283F; handle into the group. Drop on the left or right of another category to share its row; drop above or below to start a new row.</li>
 <li><b>Copy a category:</b> hold <kbd>Ctrl</kbd> while dragging it. The copy uses the same logo files but can show different logos.</li>
 <li><b>Remove from the layout:</b> tick categories or groups and click <b>Delete</b>. Your logo files are never deleted; bring a category back with <b>Add</b>.</li>
