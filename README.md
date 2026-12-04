@@ -23,7 +23,7 @@ My logos/
   logo-layout.json
 ```
 
-Numeric prefixes sort first and set default size tiers using a 1.68 divisor. Letter categories default to 30%. You can override each category's percentage. Matching prefixes do not force categories into the same row.
+Numbered folders are size tiers in ascending order: 1 is the largest, and each higher number is smaller (by a 1.68 divisor). Letter folders have no size tier yet; they come after the numbered folders and start at a 30% placeholder for you to set later. You can override any category's percentage. Matching prefixes do not force categories into the same row.
 
 ## Arrange
 

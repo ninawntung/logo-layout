@@ -298,6 +298,7 @@ aside>.tool-menu,#logoPick .tool-menu{padding:0}
 .help-body li b{color:var(--text)}
 .help-body li span{display:block;color:var(--muted)}
 .help-body ul{margin:0;padding-left:18px}.help-body ul>li{margin:0 0 9px}
+.help-body ol ul{margin:6px 0 0;color:var(--muted)}.help-body ol ul>li{margin:0 0 4px}
 .help-body pre{margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);font:12px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--text)}
 .help-body kbd{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;background:#fff;font:11.5px/1.5 var(--font);text-align:center;color:var(--text)}
 .help-keys{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;align-items:center;margin:0}
@@ -2456,10 +2457,14 @@ function studioWorkspace() {
 <div class="help-tabs" role="tablist"><button type="button" role="tab" data-help-tab="start">Get started</button><button type="button" role="tab" data-help-tab="arrange">Arrange</button><button type="button" role="tab" data-help-tab="save">Save &amp; export</button><button type="button" role="tab" data-help-tab="keys">Shortcuts</button></div>
 <div class="help-body">
 <section data-help-panel="start"><p>Arrange sponsor or partner logos on one page and export the result as an SVG file.</p><ol>
-<li><b>Prepare a logo folder</b><span>Make one subfolder per category and put the logo files (PNG, JPG or SVG) inside. A number at the start sets the order and size: 1 is largest. Folders starting with a letter (A, B, C) come after the numbers.</span><pre>My logos/
-  1-Gold Sponsors/
-  2-Silver Sponsors/
-  A-Supporting Organisations/</pre></li>
+<li><b>Prepare a logo folder</b><span>Make one subfolder per category and put the logo files (PNG, JPG or SVG) inside. Start each folder name with a number or a letter:</span><ul>
+<li><b>Number (1, 2, 3…)</b> – a size tier in ascending order. 1 is the largest; each higher number is smaller.</li>
+<li><b>Letter (A, B, C…)</b> – no size tier yet. These come after the numbered folders and start at a placeholder size for you to set later.</li>
+</ul><pre>My logos/
+  1-Diamond Sponsors/      largest
+  2-Gold Sponsors/         smaller
+  3-Silver Sponsors/       smaller again
+  A-Supporting Partners/   size set later</pre></li>
 <li><b>Open it</b><span>Click <b>Open folder</b> at the top and choose that folder. Chrome or Edge works best. To look around first, click <b>Try sample</b> on the empty canvas.</span></li>
 <li><b>Choose what appears</b><span>In <b>Logos on this page</b> on the left, tick a category to show it. Click its name to open the list and untick single logos.</span></li>
 <li><b>Set the page</b><span>In <b>Properties</b> on the right, open <b>Page setup</b> to pick a size such as A4 or an Instagram post.</span></li>
